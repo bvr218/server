@@ -1,19 +1,38 @@
-import { Router } from 'express'
-import { body } from 'express-validator'
-import requestValidator from './../middlewares/requestValidator.js'
-import sessionValidator from './../middlewares/sessionValidator.js'
 import * as controller from './../controllers/sessionsController.js'
+import { isSessionExists } from './../whatsapp.js'
+import response from './../response.js'
 
-const router = Router()
+// Middleware "preHandler" para validar que la sesión exista
+const validateSession = async (request, reply) => {
+    const id = request.params.id;
+    if (!isSessionExists(id)) {
+        response(reply, 404, false, 'Session not found.')
+        // Detenemos la ejecución lanzando un error o retornando, Fastify manejará la respuesta
+        return reply; 
+    }
+}
 
-router.get('/find/:id', sessionValidator, controller.find);
+async function sessionsRoute(fastify, options) {
+    
+    // Schema para validar el body en /add
+    const addSessionSchema = {
+        body: {
+            type: 'object',
+            required: ['id', 'isLegacy'],
+            properties: {
+                id: { type: 'string' },
+                isLegacy: { type: ['boolean', 'string'] }
+            }
+        }
+    }
 
-router.get('/server-status', controller.find);
+    fastify.get('/find/:id', { preHandler: validateSession }, controller.find);
 
-router.get('/status/:id', sessionValidator, controller.status)
+    fastify.get('/status/:id', { preHandler: validateSession }, controller.status);
 
-router.post('/add', body('id').notEmpty(), body('isLegacy').notEmpty(), requestValidator, controller.add)
+    fastify.post('/add', { schema: addSessionSchema }, controller.add);
 
-router.delete('/delete/:id', sessionValidator, controller.del)
+    fastify.delete('/delete/:id', { preHandler: validateSession }, controller.del);
+}
 
-export default router
+export default sessionsRoute

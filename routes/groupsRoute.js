@@ -1,26 +1,47 @@
-import { Router } from 'express'
-import { body, query } from 'express-validator'
-import requestValidator from './../middlewares/requestValidator.js'
-import sessionValidator from './../middlewares/sessionValidator.js'
 import * as controller from './../controllers/groupsController.js'
 import getMessages from './../controllers/getMessages.js'
+import { isSessionExists } from './../whatsapp.js'
+import response from './../response.js'
 
-const router = Router()
+async function groupsRoute(fastify, options) {
 
-router.get('/', query('id').notEmpty(), requestValidator, sessionValidator, controller.getList)
+    const validateSession = async (request, reply) => {
+        const id = request.query.id;
+        if (!id || !isSessionExists(id)) {
+            return response(reply, 404, false, 'Session not found.')
+        }
+        request.sessionId = id;
+    }
 
-router.get('/:jid', query('id').notEmpty(), requestValidator, sessionValidator, getMessages)
+    const querySchema = {
+        querystring: {
+            type: 'object',
+            required: ['id'],
+            properties: {
+                id: { type: 'string' }
+            }
+        }
+    }
 
-router.get('/meta/:jid', query('id').notEmpty(), requestValidator, sessionValidator, controller.getGroupMetaData)
+    const sendSchema = {
+        querystring: querySchema.querystring,
+        body: {
+            type: 'object',
+            required: ['receiver', 'message'],
+            properties: {
+                receiver: { type: 'string' },
+                message: { type: ['object', 'string'] }
+            }
+        }
+    }
 
-router.post(
-    '/send',
-    query('id').notEmpty(),
-    body('receiver').notEmpty(),
-    body('message').notEmpty(),
-    requestValidator,
-    sessionValidator,
-    controller.send
-)
+    fastify.get('/', { schema: querySchema, preHandler: validateSession }, controller.getList)
 
-export default router
+    fastify.get('/:jid', { schema: querySchema, preHandler: validateSession }, getMessages)
+
+    fastify.get('/meta/:jid', { schema: querySchema, preHandler: validateSession }, controller.getGroupMetaData)
+
+    fastify.post('/send', { schema: sendSchema, preHandler: validateSession }, controller.send)
+}
+
+export default groupsRoute

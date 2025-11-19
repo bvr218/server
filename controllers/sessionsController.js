@@ -2,73 +2,57 @@ import { isSessionExists, createSession, getSession, deleteSession } from './../
 import response from './../response.js'
 import * as fs from 'fs';
 
-
-const find = (req, res) => {
-    response(res, 200, true, 'Session found.')
+const find = async (request, reply) => {
+    response(reply, 200, true, 'Session found.')
 }
 
-const findorFail = (req, res) => {
-    response(res, 200, true, 'Session found.')
-}
+const status = async (request, reply) => {
+    const sessionId = request.params.id;
+    const session = getSession(sessionId);
 
+    
 
-const status = (req, res) => {
-
-
-    fs.readFile(`sessions/md_${res.locals.sessionId}/creds.json`, function (err, data) {
-        if (err) {
-            console.log("si hay error",err);
-
-            const states = ['connecting', 'connected', 'disconnecting', 'disconnected']
-
-            const session = getSession(res.locals.sessionId)
-            let state = states[session.ws.readyState]
-
-            state =
-                state === 'connected' && typeof (session.isLegacy ? session.state.legacy.user : session.user) !== 'undefined'
-                    ? 'authenticated'
-                    : state
-
-            response(res, 403, true, '', { status: state, valid_session: false })
-        }
-        else {z
-            const states = ['connecting', 'connected', 'disconnecting', 'disconnected']
-
-            const session = getSession(res.locals.sessionId)
-            let state = states[session.ws.readyState]
-
-            state =
-                state === 'connected' && typeof (session.isLegacy ? session.state.legacy.user : session.user) !== 'undefined'
-                    ? 'authenticated'
-                    : state
-
-
-            let rawdata = fs.readFileSync(`sessions/md_${res.locals.sessionId}/creds.json`);
-            let userdata = JSON.parse(rawdata);
-
-            response(res, 200, true, '', { status: state, valid_session: true, userinfo: userdata.me })
-        }
-
-
-    });
-
-
-
-}
-
-const add = (req, res) => {
-    const { id, isLegacy } = req.body
-
-    if (isSessionExists(id)) {
-        return response(res, 409, false, 'Session already exists, please use another id.')
+    if (!session) {
+        return response(reply, 404, false, 'Session not found');
     }
 
-    createSession(id, isLegacy === 'true', res)
+    fs.readFile(`sessions/md_${sessionId}/creds.json`, function (err, data) {
+        if (err) {
+            const states = ['connecting', 'connected', 'disconnecting', 'disconnected']
+            let state = states[session.ws.readyState]
+            state = state === 'connected' && typeof (session.isLegacy ? session.state.legacy.user : session.user) !== 'undefined'
+                    ? 'authenticated' : state
+            
+            response(reply, 200, true, '', { status: state, valid_session: false })
+        } else {
+            const states = ['connecting', 'connected', 'disconnecting', 'disconnected']
+            let state = states[session.ws.readyState]
+            state = state === 'connected' && typeof (session.isLegacy ? session.state.legacy.user : session.user) !== 'undefined'
+                    ? 'authenticated' : state
+
+            let userdata = JSON.parse(data);
+            response(reply, 200, true, '', { status: state, valid_session: true, userinfo: userdata.me })
+        }
+    });
 }
 
-const del = async (req, res) => {
-    const { id } = req.params
+const add = async (request, reply) => {
+    const { id, isLegacy } = request.body
+
+    if (isSessionExists(id)) {
+        return response(reply, 409, false, 'Session already exists, please use another id.')
+    }
+    // createSession se encarga de responder cuando el QR o error ocurra
+    await createSession(id, isLegacy === 'true' || isLegacy === true, reply)
+}
+
+const del = async (request, reply) => {
+    const { id } = request.params
     const session = getSession(id)
+    
+    if (!session) {
+        return response(reply, 404, false, 'Session not found')
+    }
 
     try {
         await session.logout()
@@ -77,9 +61,7 @@ const del = async (req, res) => {
         deleteSession(id, session.isLegacy)
     }
 
-    response(res, 200, true, 'The session has been successfully deleted.')
+    response(reply, 200, true, 'The session has been successfully deleted.')
 }
-
-
 
 export { find, status, add, del }

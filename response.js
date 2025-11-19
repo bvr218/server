@@ -1,12 +1,9 @@
-const response = (res, statusCode = 200, success = false, message = '', data = {}) => {
-    res.status(statusCode)
-    res.json({
+const response = (reply, statusCode = 200, success = false, message = '', data = {}) => {
+    reply.code(statusCode).send({
         success,
         message,
         data,
     })
-
-    res.end()
 }
 
 export default response

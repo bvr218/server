@@ -1,31 +1,54 @@
 import 'dotenv/config'
-import express from 'express'
-import nodeCleanup from 'node-cleanup'
-import routes from './routes.js'
+import Fastify from 'fastify'
+import cors from '@fastify/cors'
+import formbody from '@fastify/formbody'
+import sessionsRoute from './routes/sessionsRoute.js'
+// Si tienes más rutas en routes.js, impórtalas aquí o regístralas de igual forma
+// import routes from './routes.js' 
 import { init, cleanup } from './whatsapp.js'
-import cors from 'cors'
 
-const app = express()
-
-const host = process.env.WA_SERVER_HOST || undefined
+const host = process.env.WA_SERVER_HOST || '0.0.0.0'
 const port = parseInt(process.env.WA_SERVER_PORT ?? 8000)
 
-app.use(cors())
-app.use(express.urlencoded({ extended: true }))
-app.use(express.json())
-app.use('/', routes)
+// Logger de fastify es genial para debugging
+const fastify = Fastify({
+    logger: true
+})
 
-const listenerCallback = () => {
-    init()
-    console.log(`Server is listening on http://${host ? host : 'localhost'}:${port}`)
+// Plugins
+fastify.register(cors)
+fastify.register(formbody)
+
+// Registrar Rutas
+// Prefijo opcional, ajustalo a tu gusto. Si antes era '/', aquí lo dejamos en raíz.
+fastify.register(sessionsRoute)
+// Si migras el resto de tus rutas, haz: fastify.register(routes)
+
+// Hook para inicializar WhatsApp al arrancar
+const start = async () => {
+    try {
+        // Inicializamos sesiones guardadas
+        init();
+        
+        await fastify.listen({ port: port, host: host })
+        console.log(`Server is listening on http://${host}:${port}`)
+    } catch (err) {
+        fastify.log.error(err)
+        process.exit(1)
+    }
 }
 
-if (host) {
-    app.listen(port, host, listenerCallback)
-} else {
-    app.listen(port, listenerCallback)
-}
+// Manejo graceful shutdown nativo
+const closeSignals = ['SIGINT', 'SIGTERM'];
+closeSignals.forEach((signal) => {
+  process.on(signal, async () => {
+    console.log(`Cerrando servidor (${signal})...`);
+    cleanup();
+    await fastify.close();
+    process.exit(0);
+  });
+});
 
-nodeCleanup(cleanup)
+start();
 
-export default app
+export default fastify
